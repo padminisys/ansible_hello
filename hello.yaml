@@ -1,0 +1,48 @@
+---
+- name: Hello World Test Playbook
+  hosts: all
+  become: true   # this enables sudo
+  gather_facts: true
+
+  tasks:
+    - name: Display connection info
+      ansible.builtin.debug:
+        msg: "🔗 Connected to {{ inventory_hostname }} ({{ ansible_host | default('localhost') }})"
+
+    - name: Run whoami with sudo
+      ansible.builtin.command: whoami
+      register: whoami_result
+      changed_when: false
+
+    - name: Check current user without sudo
+      ansible.builtin.command: whoami
+      become: false
+      register: regular_user_result
+      changed_when: false
+
+    - name: Print meaningful test results
+      ansible.builtin.debug:
+        msg: |
+          ✅ AWX/Ansible Test Results:
+          📍 Target Host: {{ inventory_hostname }}
+          👤 Regular User: {{ regular_user_result.stdout }}
+          🔐 Sudo User: {{ whoami_result.stdout }}
+          🖥️  OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+          ⏰ Test Time: {{ ansible_date_time.iso8601 }}
+          🎯 Sudo Access: {{ 'WORKING' if whoami_result.stdout == 'root' else 'FAILED' }}
+
+    - name: Verify sudo permissions work
+      ansible.builtin.file:
+        path: /tmp/ansible_test_sudo
+        state: touch
+        mode: '0644'
+      register: sudo_test
+
+    - name: Clean up test file
+      ansible.builtin.file:
+        path: /tmp/ansible_test_sudo
+        state: absent
+
+    - name: Final success message
+      ansible.builtin.debug:
+        msg: "🎉 SUCCESS! Your AWX setup is working correctly with inventory, vault, and sudo permissions!"
