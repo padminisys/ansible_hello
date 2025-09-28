@@ -5,6 +5,40 @@
   gather_facts: true
 
   tasks:
+    # AWX SSH Certificate Debug Probe (run first for diagnostics)
+    - name: Show job id and SSH args
+      delegate_to: localhost
+      ansible.builtin.command: bash -lc 'echo JOB=${TOWER_JOB_ID:-$AWX_JOB_ID}; echo "ANSIBLE_SSH_ARGS=${ANSIBLE_SSH_ARGS:-<unset>}"'
+      register: job_ssh_info
+      changed_when: false
+
+    - name: Display job and SSH information
+      ansible.builtin.debug:
+        msg: "{{ job_ssh_info.stdout_lines }}"
+
+    - name: List the injected key & cert
+      delegate_to: localhost
+      ansible.builtin.command: bash -lc 'ls -l /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data*'
+      register: ssh_key_files
+      changed_when: false
+      failed_when: false
+
+    - name: Display SSH key files
+      ansible.builtin.debug:
+        msg: "{{ ssh_key_files.stdout_lines if ssh_key_files.rc == 0 else 'SSH key files not found or not accessible' }}"
+
+    - name: Print certificate details
+      delegate_to: localhost
+      ansible.builtin.command: bash -lc 'ssh-keygen -L -f /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data-cert.pub'
+      register: cert_details
+      changed_when: false
+      failed_when: false
+
+    - name: Display certificate information
+      ansible.builtin.debug:
+        msg: "{{ cert_details.stdout_lines if cert_details.rc == 0 else 'Certificate file not found or not accessible' }}"
+
+    # Main connectivity and sudo tests
     - name: Display connection info
       ansible.builtin.debug:
         msg: "🔗 Connected to {{ inventory_hostname }} ({{ ansible_host | default('localhost') }})"
