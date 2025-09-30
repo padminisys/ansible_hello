@@ -1,38 +1,46 @@
 ---
 - name: Hello World Test Playbook
   hosts: all
-  become: true   # this enables sudo
   gather_facts: true
 
+  # default to sudo on remote hosts; override per-task as needed
+  become: true
+  become_user: root
+  vars:
+    ansible_become_flags: "-n"   # non-interactive sudo
+
   tasks:
-    # AWX SSH Certificate Debug Probe (run first for diagnostics)
-    - name: Show job id and SSH args
+    # ---- LOCAL DEBUG (no sudo here) ----
+    - name: AWX SSH certificate debug (local)
+      block:
+        - name: Show job id and SSH args
+          ansible.builtin.command: bash -lc 'echo JOB=${TOWER_JOB_ID:-$AWX_JOB_ID}; echo "ANSIBLE_SSH_ARGS=${ANSIBLE_SSH_ARGS:-<unset>}"'
+          register: job_ssh_info
+          changed_when: false
+
+        - name: List the injected key & cert
+          ansible.builtin.command: bash -lc 'ls -l /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data*'
+          register: ssh_key_files
+          changed_when: false
+          failed_when: false
+
+        - name: Print certificate details
+          ansible.builtin.command: bash -lc 'ssh-keygen -L -f /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data-cert.pub'
+          register: cert_details
+          changed_when: false
+          failed_when: false
       delegate_to: localhost
-      ansible.builtin.command: bash -lc 'echo JOB=${TOWER_JOB_ID:-$AWX_JOB_ID}; echo "ANSIBLE_SSH_ARGS=${ANSIBLE_SSH_ARGS:-<unset>}"'
-      register: job_ssh_info
-      changed_when: false
+      become: false
+      run_once: true
+    # ------------------------------------
 
     - name: Display job and SSH information
       ansible.builtin.debug:
         msg: "{{ job_ssh_info.stdout_lines }}"
 
-    - name: List the injected key & cert
-      delegate_to: localhost
-      ansible.builtin.command: bash -lc 'ls -l /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data*'
-      register: ssh_key_files
-      changed_when: false
-      failed_when: false
-
     - name: Display SSH key files
       ansible.builtin.debug:
         msg: "{{ ssh_key_files.stdout_lines if ssh_key_files.rc == 0 else 'SSH key files not found or not accessible' }}"
-
-    - name: Print certificate details
-      delegate_to: localhost
-      ansible.builtin.command: bash -lc 'ssh-keygen -L -f /runner/artifacts/${TOWER_JOB_ID:-$AWX_JOB_ID}/ssh_key_data-cert.pub'
-      register: cert_details
-      changed_when: false
-      failed_when: false
 
     - name: Display certificate information
       ansible.builtin.debug:
@@ -43,7 +51,7 @@
       ansible.builtin.debug:
         msg: "🔗 Connected to {{ inventory_hostname }} ({{ ansible_host | default('localhost') }})"
 
-    - name: Run whoami with sudo
+    - name: Run whoami with sudo (should be root)
       ansible.builtin.command: whoami
       register: whoami_result
       changed_when: false
@@ -70,7 +78,6 @@
         path: /tmp/ansible_test_sudo
         state: touch
         mode: '0644'
-      register: sudo_test
 
     - name: Clean up test file
       ansible.builtin.file:
